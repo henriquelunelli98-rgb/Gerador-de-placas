@@ -87,6 +87,26 @@ input[type=range]{width:100%;padding:0}
 .ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .amostra{display:block;width:100%;height:56px;margin-top:8px;background:var(--bg);border:1px solid var(--br);border-radius:8px}
 td.rng{font-size:.8em}
+td.rng.err{color:var(--warn);font-weight:600;white-space:normal;min-width:220px}
+.pldes svg{display:block;width:100%;height:auto;max-height:230px;background:var(--bg);border:1px solid var(--br);border-radius:8px;margin-bottom:8px}
+.pv *{vector-effect:non-scaling-stroke;stroke-width:1.3}
+.pv .cota{stroke-width:1}
+#plErr{color:var(--warn);font-weight:600;margin:0 0 8px}#plErr:empty{display:none}
+.tf{background:color-mix(in srgb,#1e88e5 24%,transparent);border-radius:4px;padding:0 4px}
+.sq{background:color-mix(in srgb,#f39c12 32%,transparent);border-radius:4px;padding:0 4px}
+.txex{font:600 1.1em/1.7 ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--br);border-radius:8px;padding:6px 8px;text-align:center;margin-bottom:6px;overflow:auto;white-space:pre}
+.ajuda{padding:6px 10px;font-size:.84em;color:var(--mut);border-bottom:1px solid var(--br);line-height:1.7}
+.ajuda b{color:var(--tx)}
+th.tf-h{box-shadow:inset 0 -3px #1e88e5}th.sq-h{box-shadow:inset 0 -3px #f39c12}
+.card h2 .aj{float:right;font-size:.78em;padding:2px 8px;font-weight:400}
+label.ck{display:inline-flex;gap:6px;align-items:center;font-size:.88em;cursor:pointer}
+.g .nt{grid-column:1/-1;color:var(--mut);font-size:.78em;margin:-2px 0 4px}
+.g .sw{border-left-width:12px}
+#dlgAj{width:min(680px,95vw);max-height:92vh;overflow:auto}
+.ajfig{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:6px 0 10px}
+.ajfig figure{margin:0;font-size:.85em;text-align:center}.ajfig svg{display:block;width:100%;background:var(--bg);border:1px solid var(--br);border-radius:8px;margin-bottom:4px}
+#dlgAj ul{margin:6px 0;padding-left:18px;font-size:.92em}#dlgAj li{margin:5px 0}
+.chip{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;border:1px solid var(--br)}
 @media (max-width:820px){main{flex-direction:column;overflow:auto}aside{width:auto;border-right:0;border-bottom:1px solid var(--br);overflow:visible}#work{min-height:90vh}}
 </style>
 </head>
@@ -112,10 +132,14 @@ td.rng{font-size:.8em}
         <button id="bModelo" type="button">Modelo Excel</button>
         <button id="bEx" type="button">Exemplo</button>
         <button id="bClr" type="button">Limpar</button>
-        <span class="nota">Cole direto do Excel. Campo vazio usa o padrão da esquerda.</span>
+        <label class="ck" title="Mostra colunas para mudar largura, altura, furo e tipo de texto só numa linha"><input type="checkbox" id="ckMed"> Medidas por linha</label>
         <span class="sp"></span>
         <button id="bEnviar" type="button" class="pri">Enviar ao plano de corte →</button>
       </div>
+      <div class="ajuda"><b>Como preencher:</b> cada linha é um grupo de peças. <span class="tf">Texto fixo</span> sai igual em todas as peças da linha.
+        <span class="sq">Sequencial</span> é o código da 1ª peça e sobe 1 a cada peça. Ex.: Qtd 3 · <span class="tf">024082-1</span> · <span class="sq">P-001</span> →
+        <span class="tf">024082-1</span> <span class="sq">P-001</span>, <span class="tf">024082-1</span> <span class="sq">P-002</span>, <span class="tf">024082-1</span> <span class="sq">P-003</span>.
+        Medidas e furo vêm da <b>placa base</b> (painel da esquerda). Dá para colar direto do Excel.</div>
       <div class="tw"><table><thead id="th1"></thead><tbody id="tb1"></tbody></table></div>
     </section>
     <section id="p2" class="pnl hide">
@@ -132,6 +156,7 @@ td.rng{font-size:.8em}
   </div>
 </main>
 <dialog id="dlgAp" aria-labelledby="apT"></dialog>
+<dialog id="dlgAj" aria-labelledby="ajT"></dialog>
 <dialog id="dlg" aria-labelledby="dlgMsg"><p id="dlgMsg"></p><input id="dlgIn" class="hide" aria-label="Resposta">
   <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" id="dlgNo">Cancelar</button><button type="button" id="dlgOk" class="pri">OK</button></div></dialog>
 <!--__OPENTYPE__-->
@@ -155,33 +180,35 @@ const hoje=()=>new Date().toISOString().slice(0,10);
 const arqNome=s=>String(s||"").replace(/[\\/:*?"<>|]/g,"_");
 
 /* ================= constantes e estado ================= */
-const FUROS=["Sem furo","Canto sup. esq.","Canto sup. dir.","Canto inf. esq.","Canto inf. dir.","1 no centro","2 laterais","2 topo/base","4 cantos"];
+const COORD="Coordenada X/Y";
+const FUROS=["Sem furo","Canto sup. esq.","Canto sup. dir.","Canto inf. esq.","Canto inf. dir.","1 no centro","2 laterais","2 topo/base","4 cantos",COORD];
+const ORIGENS=[["ie","Canto inferior esquerdo"],["se","Canto superior esquerdo"]];
+/* cores padrão do AutoCAD (ACI): número, nome e cor usada na prévia ("" = cor do texto do tema) */
+const ACIS=[[1,"Vermelho","#e53935"],[2,"Amarelo","#d4a900"],[3,"Verde","#1fa34a"],[4,"Ciano","#00a5b5"],[5,"Azul","#1e5bff"],[6,"Magenta","#c03cc0"],[7,"Branco/preto",""],[8,"Cinza","#8a8a8a"]];
 const CANTOS={"Canto sup. esq.":[0,1],"Canto sup. dir.":[1,1],"Canto inf. esq.":[0,0],"Canto inf. dir.":[1,0]};
 const MODOS=[["vazado","Vazado (corte passante)","Vazado"],["gravado","Gravado (contorno da fonte)","Gravado"],["traco","Gravado (traço simples)","Traço"]];
 const UNIDS=[["auto","Auto"],["mm","mm"],["cm","cm"],["pol","polegada"]];
 const UNIF={mm:1,cm:10,pol:25.4};
 const INSUNITS={1:[25.4,"polegada"],2:[304.8,"pé"],4:[1,"mm"],5:[10,"cm"],6:[1000,"m"]};
 const DIST_CHAPAS=200;
-const K={st:"gerapecas.v2",perf:"gerapecas.perfis",fonte:"gerapecas.fonte",fontes:"gerapecas.fontes",plano:"gerapecas.plano",tema:"gerapecas.tema",apar:"gerapecas.aparencia"};
+const K={st:"gerapecas.v4",perf:"gerapecas.perfis.v4",fonte:"gerapecas.fonte",fontes:"gerapecas.fontes",plano:"gerapecas.plano",tema:"gerapecas.tema",apar:"gerapecas.aparencia"};
 
-const CFG0={chW:3000,chH:1200,chM:10,gap:5,girar:true,
-  raio:0,furo:6,furos:"Canto sup. esq.",distX:"",distY:"",
+const CFG0={chW:3000,chH:1200,chE:2,chM:10,gap:5,girar:true,
+  pW:80,pH:40,raio:3,furo:6,furos:"Canto sup. esq.",orig:"ie",distX:8,distY:8,
   txtOn:true,txtModo:"vazado",fonte:"saira",dispo:"lado",sep:" ",seqPos:"fim",txtH:10,txtMin:5,txtM:3,maius:true,
-  lyC:"CORTE",corC:7,lyT:"GRAVACAO",corT:3,chOn:true,lyCh:"CHAPA",corCh:8,pref:"PECAS_",pref2:"PLANO_",
+  lyC:"CORTE",corC:7,lyT:"GRAVACAO",corT:3,pref:"PECAS_",pref2:"PLANO_",
   lyGrav:"GRAV*,ETCH*,MARK*,ENGRAV*",lyIgn:"DEFPOINTS,BEND*,DOBRA*,COTA*,DIM*"};
 const PERFIS0={"Corte passante":{...CFG0},"Gravação":{...CFG0,txtModo:"gravado",txtH:6,txtMin:2}};
-const novaLinha=()=>({qtd:"",w:"",h:"",r:"",d:"",fp:"",fx:"",fy:"",t1:"",t2:"",t3:"",seq:"",tm:""});
-const EXEMPLO=[
-  {qtd:"20",w:"80",h:"40",r:"3",d:"6",fp:"Canto sup. esq.",fx:"8",fy:"8",t1:"024",t2:"082",t3:"-1",seq:"P-001",tm:""},
-  {qtd:"10",w:"80",h:"40",r:"3",d:"6",fp:"Canto sup. esq.",fx:"8",fy:"8",t1:"024",t2:"083",t3:"-1",seq:"",tm:""}
-];
+const KL=["qtd","txt","seq","w","h","r","d","fp","fx","fy","tm"],KMED=["w","h","r","d","fp","fx","fy","tm"];
+const novaLinha=()=>Object.fromEntries(KL.map(k=>[k,""]));
+const EXEMPLO=[{...novaLinha(),qtd:"20",txt:"024082-1",seq:"P-001"},{...novaLinha(),qtd:"10",txt:"024083-1"}];
 
 let perfis=LS.get(K.perf);if(!perfis||!Object.keys(perfis).length)perfis=clone(PERFIS0);
 for(const k in perfis)perfis[k]={...CFG0,...perfis[k]};
 let st=LS.get(K.st);
-if(!st||!st.cfg||!Array.isArray(st.rows))st={cfg:{...PERFIS0["Corte passante"]},perfil:"Corte passante",rows:clone(EXEMPLO),tab:1};
+if(!st||!st.cfg||!Array.isArray(st.rows))st={cfg:{...PERFIS0["Corte passante"]},perfil:"Corte passante",rows:clone(EXEMPLO),tab:1,medidas:false};
 st.cfg={...CFG0,...st.cfg};if(!perfis[st.perfil])st.perfil=Object.keys(perfis)[0];
-st.rows=st.rows.map(r=>{const n={...novaLinha(),...r};if(r.cod!=null&&blank(n.seq))n.seq=r.cod;if(r.txt!=null&&blank(n.t1))n.t1=r.txt;delete n.cod;delete n.txt;return n});
+st.rows=st.rows.map(r=>{const n=novaLinha();for(const k of KL)if(r[k]!=null)n[k]=r[k];return n});
 let plano=LS.get(K.plano);if(!Array.isArray(plano))plano=[];
 let fontesUsuario=LS.get(K.fontes);
 if(!Array.isArray(fontesUsuario)){fontesUsuario=[];const f=LS.get(K.fonte);if(f&&f.b64)fontesUsuario.push({id:"u1",nome:f.nome,arq:f.nome,b64:f.b64})}
@@ -265,24 +292,23 @@ function fonteAtual(){
 const FONTES_OPC=()=>[["saira","Saira Stencil One"],["allerta","Allerta Stencil"],["stardos","Stardos Stencil Bold"],...fontesUsuario.map(f=>["u:"+f.id,f.nome+" (do computador)"])];
 
 /* ================= SEÇÃO 1: gerador de peças ================= */
-const TIP_CAMPO="Texto fixo: sai igual em todas as peças da linha (ex.: 024)";
 const COLS=[
-  {k:"qtd",t:"Qtd",w:48,n:1,ph:()=>"1"},
-  {k:"w",t:"Largura",w:62,n:1},
-  {k:"h",t:"Altura",w:62,n:1},
-  {k:"r",t:"Raio canto",w:60,n:1,ph:()=>fmt(C("raio"))},
-  {k:"d",t:"Furo Ø",w:56,n:1,ph:()=>fmt(C("furo"))},
-  {k:"fp",t:"Posição do furo",w:150,opts:()=>FUROS.map(f=>[f,f])},
-  {k:"fx",t:"Furo X",w:56,n:1,tip:"Distância do centro do furo até a borda lateral (esquerda ou direita) em mm",ph:()=>blank(st.cfg.distX)?"auto":fmt(C("distX"))},
-  {k:"fy",t:"Furo Y",w:56,n:1,tip:"Distância do centro do furo até a borda de cima ou de baixo em mm",ph:()=>blank(st.cfg.distY)?"= X":fmt(C("distY"))},
-  {k:"t1",t:"Campo 1",w:64,tip:TIP_CAMPO},
-  {k:"t2",t:"Campo 2",w:64,tip:TIP_CAMPO},
-  {k:"t3",t:"Campo 3",w:64,tip:TIP_CAMPO},
-  {k:"seq",t:"Sequencial",w:88,tip:"Código da 1ª peça da linha. O último número sobe 1 a cada peça (P-001, P-002…). Vazio = continua da linha de cima.",ph:(i,ini)=>ini&&ini[i]?ini[i]:"ex.: P-001"},
-  {k:"tm",t:"Texto",w:104,tip:"Vazado = corte passante; Gravado = só marca a superfície",opts:()=>MODOS.map(m=>[m[0],m[2]])}
+  {k:"qtd",t:"Qtd",w:52,n:1,ph:()=>"1",tip:"Quantas peças esta linha gera"},
+  {k:"txt",t:"Texto fixo",w:150,cl:"tf-h",ph:()=>"ex.: 024082-1",tip:"Sai igual em todas as peças desta linha (ex.: 024082-1)"},
+  {k:"seq",t:"Sequencial",w:100,cl:"sq-h",tip:"Código da 1ª peça da linha. O último número sobe 1 a cada peça (P-001, P-002…). Vazio = continua da linha de cima.",ph:(i,ini)=>ini&&ini[i]?ini[i]:"ex.: P-001"},
+  {k:"w",t:"Largura",w:62,n:1,x:1,ph:()=>fmt(C("pW"))},
+  {k:"h",t:"Altura",w:62,n:1,x:1,ph:()=>fmt(C("pH"))},
+  {k:"r",t:"Raio canto",w:60,n:1,x:1,ph:()=>fmt(C("raio"))},
+  {k:"d",t:"Furo Ø",w:56,n:1,x:1,ph:()=>fmt(C("furo"))},
+  {k:"fp",t:"Posição do furo",w:150,x:1,opts:()=>FUROS.map(f=>[f,f])},
+  {k:"fx",t:"Furo X",w:56,n:1,x:1,tip:"Mesma medida X da placa base (veja o desenho à esquerda)",ph:()=>blank(st.cfg.distX)?"auto":fmt(C("distX"))},
+  {k:"fy",t:"Furo Y",w:56,n:1,x:1,tip:"Mesma medida Y da placa base (veja o desenho à esquerda)",ph:()=>blank(st.cfg.distY)?"= X":fmt(C("distY"))},
+  {k:"tm",t:"Tipo de texto",w:104,x:1,tip:"Vazado = corte passante; Gravado = só marca a superfície",opts:()=>MODOS.map(m=>[m[0],m[2]])}
 ];
+let colsVis=COLS;
 function normFuro(v){if(blank(v))return null;const lim=x=>normTxt(x).replace(/[^A-Z0-9 ]/g," ").replace(/\s+/g," ").trim(),s=lim(v);
   const f=FUROS.find(x=>lim(x)===s);if(f)return f;
+  if(/COORD|EIXO|^XY$|^X Y$/.test(s))return COORD;
   if(/^4|CANTOS/.test(s))return "4 cantos";
   const sup=/SUP|CIMA|TOPO|^T[LR]$/.test(s),inf=/INF|BAIX|^B[LR]$/.test(s),esq=/ESQ|^[TB]L$/.test(s),dir=/DIR|^[TB]R$/.test(s);
   if((sup||inf)&&(esq||dir))return "Canto "+(sup?"sup.":"inf.")+" "+(esq?"esq.":"dir.");
@@ -293,7 +319,7 @@ function normFuro(v){if(blank(v))return null;const lim=x=>normTxt(x).replace(/[^
   return undefined}
 function normModo(v){if(blank(v))return null;const s=normTxt(v);
   if(/TRAC|SIMPL/.test(s))return "traco";if(/VAZ|PASS|CORT/.test(s))return "vazado";if(/GRAV|MARC/.test(s))return "gravado";return undefined}
-const linhaUsada=r=>COLS.some(c=>!blank(r[c.k]));
+const linhaUsada=r=>KL.some(k=>!blank(r[k]));
 /* sobe o ÚLTIMO número do código mantendo os zeros: P-001 + 2 -> P-003 */
 function incrementa(cod,n){if(!n)return cod;const m=/(\d+)(?!.*\d)/.exec(cod);if(!m)return cod;
   return cod.slice(0,m.index)+String(parseInt(m[1],10)+n).padStart(m[1].length,"0")+cod.slice(m.index+m[1].length)}
@@ -308,7 +334,7 @@ function resolver(row,i,ini){
   const e={},cfg=st.cfg;
   let qtd=blank(row.qtd)?1:num(row.qtd);if(!(qtd>=0)||qtd!==Math.round(qtd)){e.qtd="Quantidade deve ser um número inteiro";qtd=0}
   if(qtd>5000){e.qtd="No máximo 5000 peças por linha";qtd=0}
-  const w=num(row.w),h=num(row.h);
+  const w=blank(row.w)?C("pW"):num(row.w),h=blank(row.h)?C("pH"):num(row.h);
   if(!(w>0))e.w="Informe a largura em mm";if(!(h>0))e.h="Informe a altura em mm";
   let r=blank(row.r)?C("raio"):num(row.r);if(!(r>=0)){e.r="Raio inválido";r=0}
   if(w>0&&h>0&&r>Math.min(w,h)/2+1e-9){e.r="Raio maior que metade do menor lado";r=Math.min(w,h)/2}
@@ -325,6 +351,7 @@ function resolver(row,i,ini){
   if(w>0&&h>0&&d>0){
     const cn=CANTOS[fp];
     if(cn)holes.push([cn[0]?w-fx:fx,cn[1]?h-fy:fy]);
+    else if(fp===COORD)holes.push([fx,cfg.orig==="se"?h-fy:fy]);
     else if(fp==="1 no centro")holes.push([w/2,h/2]);
     else if(fp==="2 laterais")holes.push([fx,h/2],[w-fx,h/2]);
     else if(fp==="2 topo/base")holes.push([w/2,fy],[w/2,h-fy]);
@@ -343,8 +370,8 @@ function resolver(row,i,ini){
   let modo=normModo(row.tm);if(modo===undefined){e.tm="Escolha Vazado, Gravado ou Traço";modo=null}
   if(modo==null)modo=normModo(cfg.txtModo)||"vazado";
   const codes=[];for(let n=0;n<qtd;n++)codes.push(ini?incrementa(ini,n):"");
-  const campos=[row.t1,row.t2,row.t3].map(x=>String(x??"").trim());
-  const avK=["t1","t2","t3"].find((k,j)=>campos[j])||"seq";
+  const campos=[String(row.txt??"").trim()];
+  const avK=campos[0]?"txt":"seq";
   return {i,qtd,w,h,r,d,fp,fx,fy,holes,codes,campos,modo,e,av:"",avK,ok:!Object.keys(e).length};
 }
 /* texto de uma peça: campos fixos + sequencial, lado a lado ou empilhados; | força quebra de linha */
@@ -371,6 +398,7 @@ function caixasTexto(p){
   else if(CANTOS[fp]){const [cx,cy]=CANTOS[fp],xa=fx+rad+m,ya=fy+rad+m;
     B.push(cx?[m,m,w-xa,h-m]:[xa,m,w-m,h-m]);
     B.push(cy?[m,m,w-m,h-ya]:[m,ya,w-m,h-m])}
+  else if(fp===COORD&&p.holes.length){const [x,y]=p.holes[0];B.push([m,m,x-rad-m,h-m],[x+rad+m,m,w-m,h-m],[m,m,w-m,y-rad-m],[m,y+rad+m,w-m,h-m])}
   else if(fp==="1 no centro")B.push([m,h/2+rad+m,w-m,h-m]);
   else if(fp==="2 laterais")B.push([fx+rad+m,m,w-fx-rad-m,h-m]);
   else if(fp==="2 topo/base")B.push([m,fy+rad+m,w-m,h-fy-rad-m]);
@@ -637,11 +665,11 @@ function calc2(){
 /* ================= DXF de saída (R12, LINE/ARC/CIRCLE, mm) ================= */
 function gerarDXF(R,so){
   const f=x=>(Math.abs(x)<1e-9?0:x).toFixed(4),cfg=st.cfg,dx=so>=0?-so*(R.enc.CW+DIST_CHAPAS):0,sel=e=>so<0||e.ch===so;
-  const ly={c:layerN(cfg.lyC),t:layerN(cfg.lyT),ch:layerN(cfg.lyCh)};
+  const ly={c:layerN(cfg.lyC),t:layerN(cfg.lyT)};
   const usa=[[ly.c,aci(cfg.corC)]];
   if(R.ents.some(e=>e.ly==="t"&&sel(e)))usa.push([ly.t,aci(cfg.corT)]);
-  if(cfg.chOn)usa.push([ly.ch,aci(cfg.corCh)]);
   const layers=[...new Map(usa).entries()],o=[],p=(c,v)=>o.push(String(c),String(v));
+  p(999,"GeraPecas - chapa "+fmt(R.enc.CW)+" x "+fmt(R.enc.CH)+" mm"+(C("chE")>0?", espessura "+fmt(C("chE"))+" mm":"")+" - unidade mm");
   p(0,"SECTION");p(2,"HEADER");p(9,"$ACADVER");p(1,"AC1009");p(9,"$INSUNITS");p(70,4);p(9,"$MEASUREMENT");p(70,1);p(0,"ENDSEC");
   p(0,"SECTION");p(2,"TABLES");
   p(0,"TABLE");p(2,"LTYPE");p(70,1);p(0,"LTYPE");p(2,"CONTINUOUS");p(70,0);p(3,"Solid line");p(72,65);p(73,0);p(40,"0.0");p(0,"ENDTAB");
@@ -653,8 +681,6 @@ function gerarDXF(R,so){
   const linha=(a,b,c,d,L)=>{a+=dx;c+=dx;const A=f(a),B=f(b),Cc=f(c),D=f(d);if(A===Cc&&B===D)return;
     const k1=L+A+","+B+","+Cc+","+D,k2=L+Cc+","+D+","+A+","+B;if(vistos.has(k1)||vistos.has(k2))return;vistos.add(k1);
     p(0,"LINE");p(8,L);p(10,A);p(20,B);p(30,"0.0");p(11,Cc);p(21,D);p(31,"0.0");nl++};
-  if(cfg.chOn)R.enc.chapas.forEach((_,i)=>{if(so>=0&&i!==so)return;const x=i*(R.enc.CW+DIST_CHAPAS),W=R.enc.CW,H=R.enc.CH;
-    linha(x,0,x+W,0,ly.ch);linha(x+W,0,x+W,H,ly.ch);linha(x+W,H,x,H,ly.ch);linha(x,H,x,0,ly.ch)});
   for(const e of R.ents){if(!sel(e))continue;const L=e.ly==="t"?ly.t:ly.c;
     if(e.t==="L")linha(e.a,e.b,e.c,e.d,L);
     else if(e.t==="P"){for(const pl of e.polys)for(let j=1;j<pl.length;j++)linha(pl[j-1][0],pl[j-1][1],pl[j][0],pl[j][1],L)}
@@ -672,13 +698,13 @@ async function exportar(porChapa){
   if(t===1){const erros=R.pecas.filter(p=>!p.ok&&linhaUsada(st.rows[p.i])).length;
     if(erros&&!await pergunta(erros+" linha(s) com erro ficarão de fora do DXF. Exportar mesmo assim?"))return}
   if(R.grandes.size&&!await pergunta(R.grandes.size+" peça(s) maiores que a chapa ficarão de fora. Exportar mesmo assim?"))return;
-  const pref=arqNome(t===1?st.cfg.pref:st.cfg.pref2),n=R.enc.pos.length,nch=R.enc.chapas.length,base=pref+n+"pecas_"+nch+"chapa"+(nch>1?"s":"")+"_"+hoje();
+  const pref=arqNome(t===1?st.cfg.pref:st.cfg.pref2),n=R.enc.pos.length,nch=R.enc.chapas.length,esp=C("chE")>0?"esp"+fmt(C("chE"))+"mm_":"",base=pref+n+"pecas_"+nch+"chapa"+(nch>1?"s":"")+"_"+esp+hoje();
   if(!porChapa||nch===1){
     const d=gerarDXF(R,-1),nome=base+".dxf";
     if(await entregar([{nome,txt:d.txt}],base+".zip"))
       status("Exportado: "+nome+(emArtifact?" (dentro do .zip)":"")+"  ("+n+" peças em "+nch+" chapa(s) | "+d.nl+" linhas, "+d.na+" arcos, "+d.nc+" círculos | sem duplicados | mm)");
   }else{
-    const arqs=R.enc.chapas.map((c,i)=>({nome:pref+"chapa"+(i+1)+"de"+nch+"_"+c.n+"pecas_"+hoje()+".dxf",txt:gerarDXF(R,i).txt}));
+    const arqs=R.enc.chapas.map((c,i)=>({nome:pref+"chapa"+(i+1)+"de"+nch+"_"+c.n+"pecas_"+esp+hoje()+".dxf",txt:gerarDXF(R,i).txt}));
     if(await entregar(arqs,base+"_por_chapa.zip"))
       status(emArtifact?nch+" arquivos DXF, um por chapa, dentro do .zip.":"Exportando "+nch+" arquivos, um por chapa. Se o navegador perguntar, permita baixar vários arquivos.");
   }
@@ -700,18 +726,19 @@ async function entregarArquivo(nome,data){
 }
 
 /* ================= planilha (CSV e Excel .xlsx) ================= */
-const CAB=[["qtd","Quantidade"],["w","Largura (mm)"],["h","Altura (mm)"],["r","Raio do canto (mm)"],["d","Furo Ø (mm)"],["fp","Posição do furo"],
-  ["fx","Furo X (mm)"],["fy","Furo Y (mm)"],["t1","Campo 1"],["t2","Campo 2"],["t3","Campo 3"],["seq","Sequencial"],["tm","Tipo de texto"]];
+const CAB=[["qtd","Quantidade"],["txt","Texto fixo"],["seq","Sequencial"],["w","Largura (mm)"],["h","Altura (mm)"],["r","Raio do canto (mm)"],["d","Furo Ø (mm)"],
+  ["fp","Posição do furo"],["fx","Furo X (mm)"],["fy","Furo Y (mm)"],["tm","Tipo de texto"]];
 const ALIAS={QUANTIDADE:"qtd",QTD:"qtd",QTDE:"qtd",QUANT:"qtd",LARGURA:"w",L:"w",ALTURA:"h",A:"h",RAIO:"r",RAIODOCANTO:"r",RAIOCANTO:"r",
   FURO:"d",DIAMETRO:"d",DIAMETRODOFURO:"d",FURODIAMETRO:"d",POSICAODOFURO:"fp",POSICAO:"fp",POSICAOFURO:"fp",FUROX:"fx",DISTX:"fx",FUROY:"fy",DISTY:"fy",
-  CAMPO1:"t1",CAMPO2:"t2",CAMPO3:"t3",TEXTO1:"t1",TEXTO2:"t2",TEXTO3:"t3",TEXTO:"t1",SEQUENCIAL:"seq",SEQ:"seq",CODIGO:"seq",TIPODETEXTO:"tm",TIPOTEXTO:"tm",TIPO:"tm"};
+  TEXTOFIXO:"txt",TEXTO:"txt",DESCRITIVO:"txt",DESCRICAO:"txt",PREFIXO:"txt",
+  CAMPO1:"t1",CAMPO2:"t2",CAMPO3:"t3",TEXTO1:"t1",TEXTO2:"t2",TEXTO3:"t3",SEQUENCIAL:"seq",SEQ:"seq",CODIGO:"seq",TIPODETEXTO:"tm",TIPOTEXTO:"tm",TIPO:"tm"};
 const chaveCab=h=>ALIAS[normTxt(h??"").replace(/\(.*?\)/g,"").replace(/[^A-Z0-9]/g,"")];
 function csvTexto(){
   const q=v=>{v=String(v??"");return /[;"\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-  const txt=v=>{v=String(v??"");return /^[-+]?[\d\s.,\/]+$/.test(v)?'="'+v+'"':q(v)}; /* mantém 024 e -1 como texto no Excel */
+  const txt=v=>{v=String(v??"");return /^[-+\d\s.,\/]+$/.test(v)&&/\d/.test(v)?'="'+v+'"':q(v)}; /* mantém 024 e -1 como texto no Excel */
   const modoTxt=v=>{const m=MODOS.find(x=>x[0]===normModo(v));return m?m[2]:String(v??"")};
   const ls=[CAB.map(c=>q(c[1])).join(";")];
-  for(const r of st.rows)if(linhaUsada(r))ls.push(CAB.map(([k])=>k==="tm"?q(modoTxt(r[k])):k==="fp"?q(normFuro(r[k])||r[k]||""):["t1","t2","t3","seq"].includes(k)?txt(r[k]):q(r[k])).join(";"));
+  for(const r of st.rows)if(linhaUsada(r))ls.push(CAB.map(([k])=>k==="tm"?q(modoTxt(r[k])):k==="fp"?q(normFuro(r[k])||r[k]||""):["txt","seq"].includes(k)?txt(r[k]):q(r[k])).join(";"));
   return "\uFEFF"+ls.join("\r\n")+"\r\n";
 }
 function lerCSV(t){
@@ -763,13 +790,14 @@ async function lerXLSX(buf){
   if(sx)for(const si of xml(sx).getElementsByTagName("si"))ss.push([...si.getElementsByTagName("t")].map(t=>t.textContent).join(""));
   const pecas=sh=>/pe[cç]as/i.test(sh.getAttribute("name")||"")?1:0;
   for(const sh of abas.slice().sort((a,b)=>pecas(b)-pecas(a))){const x=await get(alvo(sh));if(!x)continue;const rows=celulas(xml(x),ss);if(acharCabecalho(rows)>=0)return rows}
-  throw new Error("não achei a linha de títulos (Quantidade, Largura, Altura…)");
+  throw new Error("não achei a linha de títulos (Quantidade, Texto fixo, Sequencial…)");
 }
 function linhasDaPlanilha(rows){
-  const h=acharCabecalho(rows);if(h<0)throw new Error("não achei a linha de títulos (Quantidade, Largura, Altura…)");
+  const h=acharCabecalho(rows);if(h<0)throw new Error("não achei a linha de títulos (Quantidade, Texto fixo, Sequencial…)");
   const cab=rows[h]||[],mapa=cab.map(chaveCab),ignoradas=cab.filter((x,j)=>!blank(x)&&!mapa[j]),out=[];
   for(const r of rows.slice(h+1)){if(!r||r.every(blank))continue;const n=novaLinha();
     mapa.forEach((k,j)=>{if(!k)return;let v=String(r[j]??"").trim();const m=/^="(.*)"$/.exec(v)||/^=(.*)$/.exec(v);if(m)v=m[1];n[k]=v});
+    const ext=["t1","t2","t3"].map(k=>n[k]).filter(x=>!blank(x));if(ext.length&&blank(n.txt))n.txt=ext.join("");delete n.t1;delete n.t2;delete n.t3;
     if(linhaUsada(n))out.push(n)}
   return {linhas:out,ignoradas};
 }
@@ -781,7 +809,7 @@ async function abrirPlanilha(f){
     else throw new Error("use uma planilha .xlsx ou .csv");
     const {linhas,ignoradas}=linhasDaPlanilha(rows);if(!linhas.length)throw new Error("nenhuma linha preenchida");
     const subst=!st.rows.some(linhaUsada)||await pergunta("A planilha tem "+linhas.length+" linha(s). Substituir a tabela atual ou adicionar ao fim?",{ok:"Substituir",cancelar:"Adicionar ao fim"});
-    st.rows=subst?linhas:st.rows.filter(linhaUsada).concat(linhas);montarTabela();agendar();
+    st.rows=subst?linhas:st.rows.filter(linhaUsada).concat(linhas);if(linhas.some(r=>KMED.some(k=>!blank(r[k]))))st.medidas=true;montarTabela();agendar();
     depois(linhas.length+" linha(s) lidas de "+f.name+"."+(ignoradas.length?" Colunas ignoradas: "+ignoradas.join(", ")+".":""));
   }catch(e){status("Não deu para abrir "+f.name+": "+e.message,true)}
 }
@@ -813,25 +841,23 @@ function pergunta(msg,{campo=null,ok="OK",cancelar="Cancelar"}={}){return new Pr
 
 /* ================= painel lateral ================= */
 const CARDS={
-  chapa:["Chapa",[["chW","Largura da chapa (mm)"],["chH","Altura da chapa (mm)"],["chM","Margem da chapa (mm)"],["gap","Espaço entre peças (mm)"],["girar","Permitir girar peças 90°","ck"]]],
-  pecas:["Padrão das peças",[["raio","Raio do canto (mm)"],["furo","Diâmetro do furo (mm)"],["furos","Posição do furo","sel",()=>FUROS.map(f=>[f,f])],
-    ["distX","Furo X: centro até a borda lateral (mm, vazio = auto)"],["distY","Furo Y: centro até a borda de cima/baixo (mm, vazio = igual ao X)"]]],
-  texto:["Texto",[["txtOn","Colocar texto nas peças","ck"],["txtModo","Tipo de texto","sel",()=>MODOS.map(m=>[m[0],m[1]])],
-    ["dispo","Disposição dos campos","sel",()=>[["lado","Lado a lado (024 082 -1 P-001)"],["empilhado","Um embaixo do outro"]]],
-    ["sep","Separador entre os campos","sel",()=>[[" ","Espaço"],["  ","Dois espaços"],[" - ","Hífen ( - )"],[" / ","Barra ( / )"],["","Nenhum (tudo junto)"]]],
-    ["seqPos","Onde vai o sequencial","sel",()=>[["fim","Depois dos campos"],["inicio","Antes dos campos"],["nao","Não gravar"]]],
+  chapa:["Chapa de corte (matéria-prima)",[["chW","Largura da chapa (mm)"],["chH","Altura da chapa (mm)"],["chE","Espessura da chapa (mm)"],["chM","Margem da chapa (mm)"],["gap","Espaço entre peças (mm)"],["girar","Permitir girar peças 90°","ck"]]],
+  texto:["Texto nas peças",[["txtOn","Colocar texto nas peças","ck"],["txtModo","Tipo de texto","sel",()=>MODOS.map(m=>[m[0],m[1]])],
+    ["dispo","Disposição","sel",()=>[["lado","Lado a lado (024082-1 P-001)"],["empilhado","Um embaixo do outro"]]],
+    ["sep","Separador entre texto fixo e sequencial","sel",()=>[[" ","Espaço"],["  ","Dois espaços"],[" - ","Hífen ( - )"],[" / ","Barra ( / )"],["","Nenhum (tudo junto)"]]],
+    ["seqPos","Onde vai o sequencial","sel",()=>[["fim","Depois do texto fixo"],["inicio","Antes do texto fixo"],["nao","Não gravar o sequencial"]]],
     ["txtH","Altura das letras (mm)"],["txtMin","Avisar se a letra ficar menor que (mm)"],["txtM","Folga até borda/furo (mm)"],["maius","Converter para maiúsculas","ck"]]],
-  imp:["Leitura dos DXF",[["lyGrav","Camadas do arquivo que viram gravação (* = qualquer coisa)","txt"],["lyIgn","Camadas ignoradas (dobra, cotas…)","txt"]]],
-  dxf:["DXF de saída",[["lyC","Camada de corte (contorno, furos, texto vazado)","txt"],["corC","Cor da camada de corte (ACI)"],["lyT","Camada de gravação","txt"],["corT","Cor da camada de gravação (ACI)"],
-    ["chOn","Incluir contorno da chapa","ck"],["lyCh","Camada da chapa","txt"],["corCh","Cor da camada da chapa (ACI)"],["pref","Prefixo do arquivo (seção 1)","txt"],["pref2","Prefixo do arquivo (seção 2)","txt"]]]
+  imp:["Leitura dos DXF",[["lyGrav","Camadas do arquivo que viram gravação (* = qualquer coisa)","txt"],["lyIgn","Camadas ignoradas (dobra, cotas…)","txt"]]]
 };
 const chaveCfg=c=>JSON.stringify(Object.keys(CFG0).map(k=>String(c[k])));
 function marcarPerfil(){const e=$("pfMod");if(e)e.textContent=perfis[st.perfil]&&chaveCfg(st.cfg)===chaveCfg({...CFG0,...perfis[st.perfil]})?"":"alterada, não salva"}
 function cardPerfil(A){
   const s=document.createElement("section");s.className="card";
-  s.innerHTML='<h2>Configuração <span class="mod" id="pfMod"></span></h2><div class="row"><select id="pfSel" aria-label="Configuração ativa"></select></div>'+
+  s.innerHTML='<h2>Configurações salvas <span class="mod" id="pfMod"></span></h2><div class="row"><select id="pfSel" aria-label="Configuração ativa"></select></div>'+
     '<div class="row" style="margin-top:8px"><button type="button" id="pfSave">Salvar</button><button type="button" id="pfNew">Salvar como…</button><button type="button" id="pfDel">Excluir</button></div>'+
-    '<p class="nota">Cada configuração guarda chapa, furos, texto e camadas. Ex.: “Corte passante” e “Gravação”.</p>';
+    '<p class="nota">Guarda <b>tudo deste painel</b> (placa base, chapa, texto e camadas) com um nome. Escolher outra na lista troca tudo de uma vez. '+
+    'Ex.: “Corte passante” (texto vazado, letra 10 mm) e “Gravação” (texto gravado, letra 6 mm).</p>'+
+    '<p class="nota"><b>Salvar</b>: grava as mudanças na configuração escolhida. <b>Salvar como…</b>: cria uma nova com outro nome. <b>Excluir</b>: apaga a escolhida.</p>';
   A.appendChild(s);
   const sel=$("pfSel");for(const n of Object.keys(perfis)){const o=document.createElement("option");o.value=n;o.textContent=n;sel.appendChild(o)}sel.value=st.perfil;
   sel.onchange=async()=>{if($("pfMod").textContent&&!await pergunta("A configuração “"+st.perfil+"” tem alterações não salvas. Trocar mesmo assim?")){sel.value=st.perfil;return}
@@ -844,34 +870,154 @@ function cardPerfil(A){
   $("pfDel").onclick=async()=>{if(!await pergunta("Excluir a configuração “"+st.perfil+"”?"))return;delete perfis[st.perfil];LS.set(K.perf,perfis);
     st.perfil=Object.keys(perfis)[0];st.cfg={...CFG0,...clone(perfis[st.perfil])};montarAside();montarTabela();agendar()};
 }
+/* um campo do painel: [chave, rótulo, tipo (num|txt|ck|sel|cor), opções, {nota, refaz}] */
+function campo(g,[k,lab,tipo,opc,x]){
+  x=x||{};const id="c_"+k,l=document.createElement("label");l.htmlFor=id;l.textContent=lab;let el;
+  const muda=v=>{st.cfg[k]=v;if(x.refaz){montarAside();mudouCfg();const e=$(id);if(e)e.focus()}else mudouCfg()};
+  if(tipo==="ck"){el=document.createElement("input");el.type="checkbox";el.checked=!!st.cfg[k];el.onchange=()=>muda(el.checked)}
+  else if(tipo==="sel"||tipo==="cor"){el=document.createElement("select");
+    const ops=tipo==="cor"?ACIS.map(a=>[String(a[0]),a[0]+" · "+a[1]]):opc();
+    for(const [v,t] of ops)el.appendChild(new Option(t,v));
+    if(tipo==="cor"&&!ops.some(o=>o[0]===String(aci(st.cfg[k]))))el.appendChild(new Option("ACI "+aci(st.cfg[k]),String(aci(st.cfg[k]))));
+    el.value=tipo==="cor"?String(aci(st.cfg[k])):st.cfg[k];
+    const pinta=()=>{if(tipo==="cor"){el.classList.add("sw");el.style.borderLeftColor=corACI(el.value,"var(--tx)")}};pinta();
+    el.onchange=()=>{pinta();muda(tipo==="cor"?+el.value:el.value)}}
+  else{el=document.createElement("input");el.value=st.cfg[k]??"";if(tipo!=="txt"){el.inputMode="decimal";el.style.textAlign="right"}
+    el.oninput=()=>{st.cfg[k]=el.value;mudouCfg()}}
+  el.id=id;if(tipo==="sel"||tipo==="cor"||(tipo==="txt"&&(k==="lyGrav"||k==="lyIgn"))){l.className="full";el.className="full"}
+  g.append(l,el);
+  if(x.nota){const n=document.createElement("div");n.className="nt";n.textContent=x.nota;g.appendChild(n)}
+}
 function cardCampos(A,[tit,campos]){
   const s=document.createElement("section");s.className="card";s.innerHTML="<h2></h2>";s.firstChild.textContent=tit;
   const g=document.createElement("div");g.className="g";
-  for(const [k,lab,tipo,opc] of campos){
-    const id="c_"+k,l=document.createElement("label");l.htmlFor=id;l.textContent=lab;let el;
-    if(tipo==="ck"){el=document.createElement("input");el.type="checkbox";el.checked=!!st.cfg[k];el.onchange=()=>{st.cfg[k]=el.checked;mudouCfg()}}
-    else if(tipo==="sel"){el=document.createElement("select");for(const [v,t] of opc()){const o=document.createElement("option");o.value=v;o.textContent=t;el.appendChild(o)}
-      el.value=st.cfg[k];el.onchange=()=>{st.cfg[k]=el.value;mudouCfg()}}
-    else{el=document.createElement("input");el.value=st.cfg[k];if(tipo!=="txt"){el.inputMode="decimal";el.style.textAlign="right"}
-      el.oninput=()=>{st.cfg[k]=el.value;mudouCfg()}}
-    el.id=id;if(tipo==="sel"||(tipo==="txt"&&(k==="lyGrav"||k==="lyIgn"))){l.className="full";el.className="full"}
-    g.append(l,el);
-  }
+  for(const c of campos)campo(g,c);
   s.appendChild(g);A.appendChild(s);return s;
 }
+/* placa base: desenho cotado + medidas que valem para todas as linhas */
+function cardPlaca(A){
+  const s=document.createElement("section");s.className="card";
+  s.innerHTML='<h2>Placa base (modelo da peça)</h2><div class="pldes" id="plDes"></div><p id="plErr"></p><div class="g" id="plG"></div>'+
+    '<p class="nota">Vale para todas as linhas da tabela. Para mudar só uma linha, marque “Medidas por linha” em cima da tabela.</p>';
+  A.appendChild(s);const g=s.querySelector("#plG"),fp=normFuro(st.cfg.furos)||"Sem furo",cn=CANTOS[fp];
+  const lado=cn?(cn[0]?"direita":"esquerda"):"",topo=cn?(cn[1]?"de cima":"de baixo"):"";
+  const F=[["pW","Largura (mm)"],["pH","Altura (mm)"],
+    ["raio","Raio do canto (mm)",0,0,{nota:"0 = canto reto (vivo). Ex.: 3 = canto arredondado com raio de 3 mm (o “R3” do desenho)."}],
+    ["furo","Diâmetro do furo Ø (mm)",0,0,{nota:"0 = sem furo."}],
+    ["furos","Posição do furo","sel",()=>FUROS.map(f=>[f,f]),{refaz:1}]];
+  if(fp===COORD)F.push(["orig","Origem dos eixos (ponto 0,0)","sel",()=>ORIGENS,{refaz:1}],
+    ["distX","X: da origem até o centro do furo (mm)"],["distY","Y: da origem até o centro do furo (mm)",0,0,{nota:st.cfg.orig==="se"?"Y conta para baixo, a partir da borda de cima.":"Y conta para cima, a partir da borda de baixo."}]);
+  else if(cn)F.push(["distX","X: centro do furo até a borda "+lado+" (mm)"],["distY","Y: centro do furo até a borda "+topo+" (mm)",0,0,{nota:"Vazio = igual ao X."}]);
+  else if(fp==="4 cantos")F.push(["distX","X: centro dos furos até as bordas laterais (mm)"],["distY","Y: centro dos furos até as bordas de cima e de baixo (mm)"]);
+  else if(fp==="2 laterais")F.push(["distX","X: centro dos furos até as bordas laterais (mm)"]);
+  else if(fp==="2 topo/base")F.push(["distY","Y: centro dos furos até as bordas de cima e de baixo (mm)"]);
+  for(const c of F)campo(g,c);
+  desenharPlaca();
+}
+const esc=v=>String(v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function corACI(n,alt){const a=ACIS.find(x=>x[0]===aci(n));return a&&a[2]?a[2]:alt}
+function coresLy(){const css=getComputedStyle(document.documentElement),v=n=>css.getPropertyValue(n).trim();return {c:corACI(st.cfg.corC,v("--ink")),t:corACI(st.cfg.corT,v("--grav"))}}
+/* peça de exemplo com as medidas da placa base e o texto da 1ª linha da tabela */
+function pecaBase(modo){
+  const ini=inicios(),i=st.rows.findIndex(linhaUsada),row={...novaLinha(),qtd:"1",txt:i>=0&&!blank(st.rows[i].txt)?st.rows[i].txt:"024082-1"};
+  const p=resolver(row,-1,(i>=0&&ini[i])||"P-001");if(modo)p.modo=modo;return p}
+function svgPeca(p,cotas){
+  const {w,h,r,d}=p;if(!(w>0&&h>0))return "";
+  const cl=coresLy(),f=x=>Math.round(x*1000)/1000,Y=y=>f(h-y),L=Math.max(w,h),fs=L*0.07,pad=cotas?L*0.26:L*0.05;
+  const E=contornoPeca(p);if(st.cfg.txtOn)texto(p,E,linhasDe(p,p.codes[0]||""));
+  let o="";
+  for(const e of E){const ly=e[0]==="L"?e[5]:e[0]==="A"?e[6]:e[0]==="C"?e[4]:e[2],c=ly==="t"?cl.t:cl.c;
+    if(e[0]==="L")o+=`<line x1="${f(e[1])}" y1="${Y(e[2])}" x2="${f(e[3])}" y2="${Y(e[4])}" stroke="${c}"/>`;
+    else if(e[0]==="A"){const a1=e[4]*Math.PI/180,a2=e[5]*Math.PI/180,R=e[3];
+      o+=`<path d="M${f(e[1]+R*Math.cos(a1))} ${Y(e[2]+R*Math.sin(a1))}A${f(R)} ${f(R)} 0 ${n360(e[5]-e[4])>180?1:0} 0 ${f(e[1]+R*Math.cos(a2))} ${Y(e[2]+R*Math.sin(a2))}" fill="none" stroke="${c}"/>`}
+    else if(e[0]==="C")o+=`<circle cx="${f(e[1])}" cy="${Y(e[2])}" r="${f(e[3])}" fill="none" stroke="${c}"/>`;
+    else if(e[0]==="P")o+=`<path d="${e[1].map(pl=>"M"+pl.map(q=>f(q[0])+" "+Y(q[1])).join("L")+"Z").join("")}" stroke="${c}" fill="${e[3]?c:"none"}" fill-opacity="${e[3]?0.35:0}"/>`;
+    else if(e[0]==="Q")o+=`<polyline points="${e[1].map(q=>f(q[0])+","+Y(q[1])).join(" ")}" fill="none" stroke="${c}"/>`}
+  if(cotas){
+    /* cotas por fora da placa: total embaixo (largura) e à direita (altura); furo em cima/embaixo (X) e à esquerda/direita (Y) */
+    const st1='class="cota" style="stroke:var(--pri)"',cs=st1+' marker-start="url(#seta)" marker-end="url(#seta)"',ext=st1+' stroke-dasharray="1.5 2"',g=pad*0.38;
+    const T=(x,y,t,ex)=>`<text x="${f(x)}" y="${f(y)}" font-size="${f(fs)}" text-anchor="middle" style="fill:var(--pri)" ${ex||""}>${esc(t)}</text>`;
+    const H=(x1,x2,ym,t,ya)=>`<line x1="${f(x1)}" y1="${Y(ym)}" x2="${f(x2)}" y2="${Y(ym)}" ${cs}/>`+T((x1+x2)/2,h-ym+(ya??-fs*0.3),t);
+    const V=(y1,y2,xm,t,esq)=>{const tx=xm+(esq?-fs*0.4:fs*0.4+fs*0.6);return `<line x1="${f(xm)}" y1="${Y(y1)}" x2="${f(xm)}" y2="${Y(y2)}" ${cs}/>`+
+      T(tx,h-(y1+y2)/2,t,`transform="rotate(-90 ${f(tx)} ${f(h-(y1+y2)/2)})"`)};
+    o+=H(0,w,-g,fmt(w),fs*1.05)+V(0,h,w+g,fmt(h),false);
+    if(r>0)o+=T(w-r*0.3+fs*0.4,-fs*0.35,"R"+fmt(r));
+    if(p.holes.length){const [hx,hy]=p.holes[0],fp=p.fp,cn=CANTOS[fp],co=fp===COORD;
+      const ex=cn?(cn[0]?w:0):(co||fp==="4 cantos"||fp==="2 laterais")?0:null;
+      const ey=cn?(cn[1]?h:0):co?(st.cfg.orig==="se"?h:0):(fp==="4 cantos"||fp==="2 topo/base")?0:null;
+      if(ex!=null&&Math.abs(hx-ex)>1e-6){const ym=hy>h/2?h+g:-2*g;
+        o+=`<line x1="${f(hx)}" y1="${Y(hy)}" x2="${f(hx)}" y2="${Y(ym)}" ${ext}/>`+H(Math.min(ex,hx),Math.max(ex,hx),ym,"X "+fmt(Math.abs(hx-ex)),ym>0?-fs*0.3:fs*1.05)}
+      if(ey!=null&&Math.abs(hy-ey)>1e-6){const esq=hx<=w/2,xm=esq?-g:w+2*g;
+        o+=`<line x1="${f(hx)}" y1="${Y(hy)}" x2="${f(xm)}" y2="${Y(hy)}" ${ext}/>`+V(Math.min(ey,hy),Math.max(ey,hy),xm,"Y "+fmt(Math.abs(hy-ey)),esq)}
+      const dx=hx<=w/2?1:-1,dy=hy>h/2?1:-1,lx=hx+dx*(d/2*0.7),ly=hy+dy*(d/2+fs*0.15);
+      o+=T(lx,h-ly+(dy>0?0:fs*0.8),"Ø"+fmt(d),'text-anchor="'+(dx>0?"start":"end")+'"');
+      if(co){const oy=st.cfg.orig==="se"?h:0,sy=st.cfg.orig==="se"?-1:1,a=L*0.14;
+        o+=`<circle cx="0" cy="${Y(oy)}" r="${f(fs*0.22)}" style="fill:var(--pri)"/>`+
+          `<line x1="0" y1="${Y(oy)}" x2="${f(a)}" y2="${Y(oy)}" ${st1} marker-end="url(#seta)"/>`+
+          `<line x1="0" y1="${Y(oy)}" x2="0" y2="${Y(oy+sy*a)}" ${st1} marker-end="url(#seta)"/>`+
+          T(fs*0.2,h-oy+(sy>0?fs*1.1:-fs*0.4),"0,0",'text-anchor="end"')}}
+  }
+  const vb=cotas?[-pad*1.05,-pad*0.95,w+pad*2.15,h+pad*2.05]:[-pad,-pad,w+2*pad,h+2*pad];
+  return `<svg class="pv" viewBox="${vb.map(f).join(" ")}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Placa ${fmt(w)} x ${fmt(h)} mm">`+
+    (cotas?`<defs><marker id="seta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" style="fill:var(--pri)"/></marker></defs>`:"")+
+    `<rect x="0" y="0" width="${f(w)}" height="${f(h)}" rx="${f(r)}" style="fill:var(--plate)" stroke="none"/>`+o+"</svg>";
+}
+function desenharPlaca(){
+  const el=$("plDes");if(!el)return;const p=pecaBase();el.innerHTML=svgPeca(p,true);
+  const er=[...new Set(Object.values(p.e))];$("plErr").textContent=er.length?"Placa base: "+er.join(" · "):"";
+}
+function exemploTexto(){
+  const el=$("txEx");if(!el)return;const cfg=st.cfg,ini=inicios(),i=st.rows.findIndex(linhaUsada);
+  let tf=(i>=0&&String(st.rows[i].txt||"").trim())||"024082-1",sq=(i>=0&&ini[i])||"P-001";if(cfg.maius){tf=tf.toUpperCase();sq=sq.toUpperCase()}
+  const a='<span class="tf">'+esc(tf)+'</span>',b='<span class="sq">'+esc(sq)+'</span>',ps=cfg.seqPos==="nao"?[a]:cfg.seqPos==="inicio"?[b,a]:[a,b];
+  el.innerHTML=cfg.txtOn?(cfg.dispo==="empilhado"?ps.join("\n"):ps.join(esc(cfg.sep??" "))):'<span class="mut">(sem texto)</span>';
+}
+function cardTexto(A){
+  const s=cardCampos(A,CARDS.texto),h=s.querySelector("h2"),d=document.createElement("div");
+  d.innerHTML='<div class="txex" id="txEx" aria-label="Exemplo de como o texto sai na peça"></div>'+
+    '<p class="nota" style="margin:0 0 10px">Na peça sai assim. O <span class="tf">texto fixo</span> e o <span class="sq">sequencial</span> são digitados na tabela, nas colunas com esses nomes.</p>';
+  h.after(d);exemploTexto();
+}
+function cardDxf(A){
+  const s=document.createElement("section");s.className="card";
+  s.innerHTML='<h2>Arquivo DXF: camadas <button type="button" class="aj" id="bAjDxf">O que é isso?</button></h2>'+
+    '<p class="nota" style="margin:0 0 8px">Camada é um grupo de linhas dentro do DXF. A máquina (ou o programa CAM) usa a camada para saber o que é <b>corte</b> e o que é <b>gravação</b>.</p><div class="g" id="dxG"></div>'+
+    '<p class="nota">A cor não muda o corte: é só a cor em que as linhas aparecem no AutoCAD, no CAM e na prévia daqui.</p>';
+  A.appendChild(s);const g=s.querySelector("#dxG");
+  for(const c of [["lyC","Nome da camada de CORTE","txt"],["corC","Cor da camada de CORTE","cor"],["lyT","Nome da camada de GRAVAÇÃO","txt"],["corT","Cor da camada de GRAVAÇÃO","cor"],
+    ["pref","Início do nome do arquivo (seção 1)","txt"],["pref2","Início do nome do arquivo (seção 2)","txt"]])campo(g,c);
+  $("bAjDxf").onclick=ajudaDxf;
+}
+function ajudaDxf(){
+  const d=$("dlgAj"),cfg=st.cfg,cl=coresLy(),ch=c=>'<span class="chip" style="background:'+c+'"></span>',nc=n=>{const a=ACIS.find(x=>x[0]===aci(n));return aci(n)+(a?", "+a[1].toLowerCase():"")};
+  const cC=esc(layerN(cfg.lyC)),cT=esc(layerN(cfg.lyT)),esp=C("chE")>0?"esp"+fmt(C("chE"))+"mm_":"";
+  d.innerHTML='<div class="cab"><h2 id="ajT">Camadas do DXF</h2><button type="button" id="ajX">Fechar</button></div>'+
+    '<div class="ajfig"><figure>'+svgPeca(pecaBase("vazado"),false)+'<figcaption>Texto <b>vazado</b>: contorno, furo e letras na camada '+ch(cl.c)+'<b>'+cC+'</b>. Tudo atravessa a chapa.</figcaption></figure>'+
+    '<figure>'+svgPeca(pecaBase("gravado"),false)+'<figcaption>Texto <b>gravado</b>: contorno e furo em '+ch(cl.c)+'<b>'+cC+'</b>; letras em '+ch(cl.t)+'<b>'+cT+'</b>, só marcam a superfície.</figcaption></figure></div>'+
+    '<ul><li><b>Camada de CORTE</b> (“'+cC+'”, cor '+nc(cfg.corC)+'): o que a máquina corta atravessando a chapa: contorno da placa, furos e letras vazadas.</li>'+
+    '<li><b>Camada de GRAVAÇÃO</b> (“'+cT+'”, cor '+nc(cfg.corT)+'): o que a máquina só marca na superfície (por exemplo, com menos potência). Só aparece no arquivo quando o texto é gravado.</li>'+
+    '<li><b>Nome da camada</b>: use o nome que o programa da sua máquina espera. Se ele separa corte e gravação pelo nome, coloque os nomes dele aqui.</li>'+
+    '<li><b>Cor (ACI)</b>: ACI é a tabela de cores padrão do AutoCAD, onde cada número é uma cor: 1 vermelho, 2 amarelo, 3 verde, 4 ciano, 5 azul, 6 magenta, 7 branco/preto, 8 cinza. '+
+    'A cor só muda como as linhas aparecem; algumas máquinas também escolhem o processo pela cor.</li>'+
+    '<li><b>Chapa de corte</b>: o retângulo tracejado da prévia mostra a chapa só para conferir o encaixe. Ele <b>não vai para o DXF</b>.</li>'+
+    '<li><b>Nome do arquivo</b>: início + quantidade + chapas + espessura + data. Ex.: '+esc(arqNome(cfg.pref)+"30pecas_1chapa_"+esp+hoje()+".dxf")+'</li></ul>'+
+    '<div class="row" style="justify-content:flex-end"><button type="button" class="pri" id="ajOk">Entendi</button></div>';
+  $("ajX").onclick=$("ajOk").onclick=()=>d.close();d.showModal();
+}
 function montarAside(){
-  const A=$("cfg");A.innerHTML="";cardPerfil(A);cardCampos(A,CARDS.chapa);
-  if(st.tab===1){
-    cardCampos(A,CARDS.pecas);cardFonte(A);cardCampos(A,CARDS.texto);
-  }else cardCampos(A,CARDS.imp).appendChild(Object.assign(document.createElement("p"),{className:"nota",textContent:"Vale para os próximos arquivos adicionados. O restante das camadas vai para o corte."}));
-  cardCampos(A,CARDS.dxf);
+  const A=$("cfg"),y=A.scrollTop;A.innerHTML="";cardPerfil(A);
+  let sc;
+  if(st.tab===1){cardPlaca(A);cardTexto(A);cardFonte(A);sc=cardCampos(A,CARDS.chapa)}
+  else{sc=cardCampos(A,CARDS.chapa);cardCampos(A,CARDS.imp).appendChild(Object.assign(document.createElement("p"),{className:"nota",textContent:"Vale para os próximos arquivos adicionados. O restante das camadas vai para o corte."}))}
+  sc.appendChild(Object.assign(document.createElement("p"),{className:"nota",textContent:"A espessura entra no nome do arquivo e no cabeçalho do DXF. O contorno tracejado da chapa aparece só na prévia: ele não vai para o DXF."}));
+  cardDxf(A);
   const s=document.createElement("section");s.className="card";
   s.innerHTML='<button class="pri big" id="bDxf" type="button">Exportar DXF de corte</button>'+
     '<div class="row" style="margin-top:8px"><button type="button" id="bDxfCh" style="width:100%">Um arquivo por chapa</button></div>'+
-    '<p class="nota">Contornos em LINHA e ARCO, furos em CÍRCULO; polilinhas, splines e textos vazados saem explodidos em linhas. Entidades duplicadas são removidas. Unidade: mm.</p>'+
+    '<p class="nota">Só as peças vão para o DXF (sem o contorno da chapa). Contornos em LINHA e ARCO, furos em CÍRCULO; textos vazados e splines saem explodidos em linhas. Entidades duplicadas são removidas. Unidade: mm.</p>'+
     '<p class="nota">Fontes embutidas: Saira Stencil One, Allerta Stencil e Stardos Stencil (SIL Open Font License 1.1).</p>';
   A.appendChild(s);$("bDxf").onclick=()=>exportar(false);$("bDxfCh").onclick=()=>exportar(true);
-  marcarPerfil();
+  marcarPerfil();A.scrollTop=y;
 }
 function mudouCfg(){marcarPerfil();agendar()}
 function cardFonte(A){
@@ -904,7 +1050,7 @@ function amostra(){
   const c=cv.getContext("2d");c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
   const F=fonteAtual(),css=getComputedStyle(document.documentElement);c.fillStyle=css.getPropertyValue("--tx").trim();
   if(!F){c.font="12px sans-serif";c.fillText("Fonte não carregada: "+fonteErro,8,32);return}
-  const gs=[..."024 082 -1 P-001"].map(ch=>F.glifo(ch)),wU=gs.reduce((a,g)=>a+F.adv(g),0),k=Math.min((H-18)/F.capH,(W-16)/wU);
+  const gs=[..."024082-1 P-001"].map(ch=>F.glifo(ch)),wU=gs.reduce((a,g)=>a+F.adv(g),0),k=Math.min((H-18)/F.capH,(W-16)/wU);
   let x=(W-wU*k)/2;const yb=(H+F.capH*k)/2;c.beginPath();
   for(const g of gs){for(const pl of F.polys(g,k,x,0)){c.moveTo(pl[0][0],yb-pl[0][1]);for(const q of pl)c.lineTo(q[0],yb-q[1]);c.closePath()}x+=F.adv(g)*k}
   c.fill("nonzero");
@@ -913,14 +1059,15 @@ function amostra(){
 /* ================= tabela da seção 1 ================= */
 let selRow=-1,selPeca=null;
 function montarTabela(){
+  colsVis=COLS.filter(c=>!c.x||st.medidas);$("ckMed").checked=!!st.medidas;
   const th=$("th1");th.innerHTML="";const tr0=document.createElement("tr");tr0.appendChild(document.createElement("th"));
-  for(const c of COLS){const h=document.createElement("th");h.textContent=c.t;h.style.minWidth=c.w+"px";if(c.tip)h.title=c.tip;tr0.appendChild(h)}
-  const thg=document.createElement("th");thg.textContent="Peças geradas";thg.title="Códigos que esta linha vai gerar";tr0.append(thg,document.createElement("th"));th.appendChild(tr0);
+  for(const c of colsVis){const h=document.createElement("th");h.textContent=c.t;h.style.minWidth=c.w+"px";if(c.tip)h.title=c.tip;if(c.cl)h.className=c.cl;tr0.appendChild(h)}
+  const thg=document.createElement("th");thg.textContent="Texto nas peças";thg.title="Primeira e última peça desta linha, como saem gravadas";tr0.append(thg,document.createElement("th"));th.appendChild(tr0);
   const tb=$("tb1");tb.innerHTML="";
   st.rows.forEach((row,i)=>{
     const tr=document.createElement("tr");tr.dataset.i=i;
     const tn=document.createElement("td");tn.className="n";tn.textContent=i+1;tr.appendChild(tn);
-    COLS.forEach((c,j)=>{
+    colsVis.forEach((c,j)=>{
       const td=document.createElement("td");let el;
       if(c.opts){el=document.createElement("select");
         const o0=document.createElement("option");o0.value="";o0.textContent="padrão";el.appendChild(o0);
@@ -943,17 +1090,22 @@ function montarTabela(){
   });
   atualizarPlaceholders();marcarSel();
 }
-function atualizarPlaceholders(ini){ini=ini||inicios();document.querySelectorAll("#tb1 input").forEach(el=>{const c=COLS[el.dataset.j];el.placeholder=c.ph?c.ph(+el.dataset.i,ini):""})}
+function atualizarPlaceholders(ini){ini=ini||inicios();document.querySelectorAll("#tb1 input").forEach(el=>{const c=colsVis[el.dataset.j];el.placeholder=c.ph?c.ph(+el.dataset.i,ini):""})}
 function marcarSel(){document.querySelectorAll("#tb1 tr").forEach(tr=>tr.classList.toggle("sel",+tr.dataset.i===selRow))}
 function marcarErros(R){
   document.querySelectorAll("#tb1 tr").forEach(tr=>{const i=+tr.dataset.i,p=R.pecas[i],usada=linhaUsada(st.rows[i]);if(!p)return;
-    tr.querySelectorAll("td").forEach((td,j)=>{if(j===0||j>COLS.length)return;const k=COLS[j-1].k;
+    tr.querySelectorAll("td").forEach((td,j)=>{if(j===0||j>colsVis.length)return;const k=colsVis[j-1].k;
       let m=usada?p.e[k]:"";if(usada&&!m&&(k==="w"||k==="h")&&R.grandes.has(i))m="Peça maior que a área útil da chapa";
       const a=!m&&usada&&p.av&&k===p.avK?p.av:"";
       td.classList.toggle("bad",!!m);td.classList.toggle("avs",!!a);td.title=m||a||""});
-    const g=tr.querySelector(".rng");if(g){const c=p.codes,ok=usada&&p.ok&&c.length;
-      g.textContent=!ok?"":(c[0]?(c.length>1?c[0]+" … "+c[c.length-1]:c[0])+" ("+c.length+")":c.length+" sem código")+(p.letra?" · letra "+fmt1(p.letra)+" mm":"");
-      g.title=ok&&p.letra?"A letra foi reduzida para "+fmt1(p.letra)+" mm para caber na peça":""}})
+    const g=tr.querySelector(".rng");if(!g)return;
+    const vis=new Set(colsVis.map(c=>c.k)),ocultos=usada?Object.keys(p.e).filter(k=>!vis.has(k)).map(k=>p.e[k]):[];
+    if(usada&&!st.medidas&&R.grandes.has(i))ocultos.push("Peça maior que a área útil da chapa");
+    g.classList.toggle("err",!!ocultos.length);
+    if(ocultos.length){g.textContent="Erro: "+ocultos[0]+(st.medidas?"":" (veja a placa base)");g.title="";return}
+    const c=p.codes,ok=usada&&p.ok&&c.length,tx=u=>st.cfg.txtOn?linhasDe(p,c[u]).join(" / ")||"(sem texto)":c[u]||"";
+    g.textContent=!ok?"":(c.length>1?tx(0)+"  …  "+tx(c.length-1):tx(0))+"  ("+c.length+")"+(p.letra?" · letra "+fmt1(p.letra)+" mm":"");
+    g.title=ok&&p.letra?"A letra foi reduzida para "+fmt1(p.letra)+" mm para caber na peça":""})
 }
 function focar(i,j){const el=document.querySelector('#tb1 [data-i="'+i+'"][data-j="'+j+'"]');if(el){el.focus();if(el.select)el.select()}}
 function teclas(ev){
@@ -967,10 +1119,10 @@ function colar(ev){
   if(!/[\t\n]/.test(t.replace(/\r?\n$/,"")))return;
   ev.preventDefault();
   const linhas=t.replace(/\r/g,"").split("\n");while(linhas.length&&!linhas[linhas.length-1].trim())linhas.pop();
-  if(linhas.length&&/largura|altura|c[oó]digo/i.test(linhas[0]))linhas.shift();
+  if(linhas.length&&/largura|altura|c[oó]digo|quantidade|sequencial|texto fixo/i.test(linhas[0]))linhas.shift();
   const i0=+ev.target.dataset.i,j0=+ev.target.dataset.j;
   linhas.forEach((l,a)=>{const i=i0+a;while(st.rows.length<=i)st.rows.push(novaLinha());
-    l.split("\t").forEach((v,b)=>{const c=COLS[j0+b];if(c)st.rows[i][c.k]=v.trim()})});
+    l.split("\t").forEach((v,b)=>{const c=colsVis[j0+b];if(c)st.rows[i][c.k]=v.trim()})});
   montarTabela();agendar();depois(linhas.length+" linha(s) coladas.");
 }
 function enviarAoPlano(){
@@ -1057,7 +1209,7 @@ function desenhar(){
     const c=R.enc.chapas[i];if(c){ctx.fillStyle=cor("--mut");ctx.font="12px system-ui,sans-serif";
       ctx.fillText("Chapa "+(i+1)+" · "+c.n+" peças · "+Math.round(100*c.area/(CW*CH))+"% ocupado",SX(x),SY(CH)-8)}}
   ctx.lineCap="round";ctx.lineJoin="round";
-  const pri=cor("--pri"),ink=cor("--ink"),grav=cor("--grav"),fundo=cor("--cv"),sel=st.tab===1?selRow:selPeca,tk=apar.traco||1;
+  const cl=coresLy(),pri=cor("--pri"),ink=cl.c,grav=cl.t,fundo=cor("--cv"),sel=st.tab===1?selRow:selPeca,tk=apar.traco||1;
   for(const e of R.ents){
     const on=e.grp===sel;ctx.strokeStyle=on?pri:(e.ly==="t"?grav:ink);ctx.lineWidth=tk*(on?1.8:(e.ly==="t"?1:1.2));ctx.beginPath();
     if(e.t==="P"){for(const pl of e.polys){ctx.moveTo(SX(pl[0][0]),SY(pl[0][1]));for(let j=1;j<pl.length;j++)ctx.lineTo(SX(pl[j][0]),SY(pl[j][1]));ctx.closePath()}
@@ -1087,14 +1239,14 @@ let pend=false,pendMsg=null;
 function depois(msg,warn){if(pend)pendMsg=[msg,warn];else status(msg,warn)}
 function agendar(){if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;salvar();
   R=st.tab===1?calc1():calc2();
-  if(st.tab===1){marcarErros(R);atualizarPlaceholders(R.ini)}else marcarGrandes(R);
+  if(st.tab===1){marcarErros(R);atualizarPlaceholders(R.ini);desenharPlaca();exemploTexto()}else marcarGrandes(R);
   const v=V();if(R.enc.chapas.length!==v.n||!v.fit){v.n=R.enc.chapas.length;ajustar()}else desenhar();resumo();if(pendMsg){status(...pendMsg);pendMsg=null}})}
 function resumo(){
   const n=R.enc.pos.length,ch=R.enc.chapas.length,gr=R.grandes.size;
   let m="",avisos="",erros=0;const gr2=R.grandes.size;
   if(st.tab===1){erros=R.pecas.filter(p=>!p.ok&&linhaUsada(st.rows[p.i])).length;const avs=R.pecas.filter(p=>p.av).length;if(avs)avisos=avs+" linha(s) com aviso no texto (célula amarela).   "}
   else{const avs=plano.filter(p=>p.av.length).length;if(avs)avisos=avs+" peça(s) com aviso (veja a coluna Avisos).   ";m=plano.length+" tipo(s)  |  "}
-  m+=n+" peças  |  "+ch+" chapa(s) de "+fmt(R.enc.CW)+" x "+fmt(R.enc.CH)+" mm";
+  m+=n+" peças  |  "+ch+" chapa(s) de "+fmt(R.enc.CW)+" x "+fmt(R.enc.CH)+(C("chE")>0?" x "+fmt(C("chE")):"")+" mm";
   if(ch){const t=R.enc.chapas.reduce((a,c)=>a+c.area,0);m+="  |  ocupação média "+Math.round(100*t/(ch*R.enc.CW*R.enc.CH))+"%"}
   m+="   (role para zoom, arraste para mover)";
   m=avisoSalvar+avisos+m;
@@ -1102,7 +1254,7 @@ function resumo(){
   status(m,!!(erros||gr));
 }
 function mostrarAba(t){
-  st.tab=t;$("t1").classList.toggle("on",t===1);$("t2").classList.toggle("on",t===2);
+  if(st.tab!==t)$("cfg").scrollTop=0;st.tab=t;$("t1").classList.toggle("on",t===1);$("t2").classList.toggle("on",t===2);
   $("t1").setAttribute("aria-selected",t===1);$("t2").setAttribute("aria-selected",t===2);
   $("p1").classList.toggle("hide",t!==1);$("p2").classList.toggle("hide",t!==2);
   montarAside();agendar();
@@ -1112,6 +1264,7 @@ $("bAdd").onclick=()=>{st.rows.push(novaLinha());montarTabela();agendar();focar(
 $("bEx").onclick=async()=>{if(st.rows.some(linhaUsada)&&!await pergunta("Substituir a tabela pelo exemplo?"))return;st.rows=clone(EXEMPLO);montarTabela();agendar()};
 $("bClr").onclick=async()=>{if(!await pergunta("Apagar todas as linhas?"))return;st.rows=[novaLinha()];montarTabela();agendar()};
 $("bEnviar").onclick=enviarAoPlano;
+$("ckMed").onchange=ev=>{st.medidas=ev.target.checked;montarTabela();agendar()};
 $("bDxfAdd").onclick=()=>$("fDxf").click();
 $("fDxf").onchange=ev=>{const fs=[...ev.target.files];ev.target.value="";if(fs.length)importar(fs)};
 $("bClr2").onclick=async()=>{if(!plano.length||!await pergunta("Remover todas as peças do plano de corte?"))return;plano=[];selPeca=null;salvarPlano();montarPlano();agendar()};
@@ -1137,7 +1290,7 @@ function aplicarAparencia(){
   const r=document.documentElement,set=(v,c)=>c?r.style.setProperty(v,c):r.style.removeProperty(v);
   r.dataset.tema=apar.tema;set("--pri",apar.cor);set("--onpri",apar.cor?(lum(apar.cor)>0.4?"#000":"#fff"):"");set("--bg",apar.fundo);set("--cv",apar.fundoPrev);
   document.body.style.fontFamily=(FONTES_UI.find(f=>f[0]===apar.fonteUI)||FONTES_UI[0])[2];document.body.style.fontSize=apar.fs+"px";
-  LS.set(K.apar,apar);desenhar();if(st.tab===2)montarPlano();amostra();
+  LS.set(K.apar,apar);desenhar();if(st.tab===2)montarPlano();amostra();desenharPlaca();
 }
 function abrirAparencia(){
   const d=$("dlgAp");d.innerHTML="";
@@ -1172,7 +1325,7 @@ function abrirAparencia(){
   $("apX").onclick=()=>d.close();if(!d.open)d.showModal();
 }
 $("bAp").onclick=abrirAparencia;
-matchMedia("(prefers-color-scheme:dark)").addEventListener("change",()=>{desenhar();amostra();if(st.tab===2)montarPlano()});
+matchMedia("(prefers-color-scheme:dark)").addEventListener("change",()=>{desenhar();amostra();desenharPlaca();if(st.tab===2)montarPlano()});
 $("bPlan").onclick=()=>$("fPlan").click();
 $("fPlan").onchange=ev=>{const f=ev.target.files[0];ev.target.value="";if(f)abrirPlanilha(f)};
 $("bCsv").onclick=async()=>{if(!st.rows.some(linhaUsada)){status("A tabela está vazia.",true);return}

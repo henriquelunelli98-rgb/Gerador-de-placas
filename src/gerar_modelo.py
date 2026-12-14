@@ -6,32 +6,32 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 SAIDA = sys.argv[1] if len(sys.argv) > 1 else "modelo_pecas_GeraPecas.xlsx"
 FUROS = ["Sem furo", "Canto sup. esq.", "Canto sup. dir.", "Canto inf. esq.", "Canto inf. dir.",
-         "1 no centro", "2 laterais", "2 topo/base", "4 cantos"]
+         "1 no centro", "2 laterais", "2 topo/base", "4 cantos", "Coordenada X/Y"]
 TIPOS = ["Vazado", "Gravado", "Traço"]
+OPC = " Vazio = usa a placa base do app."
 # (cabeçalho, largura, texto?, explicação, exemplo, obrigatório)
 COLS = [
-    ("Quantidade", 11, False, "Quantas peças iguais desta linha. O sequencial sobe 1 a cada peça.", "20", "Sim"),
-    ("Largura (mm)", 13, False, "Largura da peça (retângulo) em milímetros.", "80", "Sim"),
-    ("Altura (mm)", 12, False, "Altura da peça em milímetros.", "40", "Sim"),
-    ("Raio do canto (mm)", 17, False, "Arredondamento dos cantos. 0 = canto vivo. Vazio = padrão do app.", "3", "Não"),
-    ("Furo Ø (mm)", 12, False, "Diâmetro do furo. 0 = sem furo. Vazio = padrão do app.", "6", "Não"),
-    ("Posição do furo", 18, False, "Escolha na lista: " + ", ".join(FUROS) + ".", "Canto sup. esq.", "Não"),
-    ("Furo X (mm)", 12, False, "Distância do CENTRO do furo até a borda lateral (esquerda ou direita).", "8", "Não"),
-    ("Furo Y (mm)", 12, False, "Distância do CENTRO do furo até a borda de cima ou de baixo. Vazio = igual ao X.", "8", "Não"),
-    ("Campo 1", 11, True, "Texto fixo: sai igual em todas as peças da linha.", "024", "Não"),
-    ("Campo 2", 11, True, "Texto fixo, ao lado do Campo 1.", "082", "Não"),
-    ("Campo 3", 11, True, "Texto fixo, ao lado do Campo 2.", "-1", "Não"),
+    ("Quantidade", 11, False, "Quantas peças esta linha gera. O sequencial sobe 1 a cada peça.", "20", "Sim"),
+    ("Texto fixo", 16, True, "Texto que sai igual em todas as peças da linha.", "024082-1", "Não"),
     ("Sequencial", 13, True, "Código da 1ª peça da linha; o último número sobe a cada peça (P-001, P-002…). "
                              "Vazio = continua de onde a linha de cima parou.", "P-001", "Não"),
-    ("Tipo de texto", 14, False, "Vazado = corte passante; Gravado = marca a superfície; Traço = gravação em traço simples. "
-                                 "Vazio = padrão do app.", "Vazado", "Não"),
+    ("Largura (mm)", 13, False, "Largura da placa em milímetros." + OPC, "80", "Não"),
+    ("Altura (mm)", 12, False, "Altura da placa em milímetros." + OPC, "40", "Não"),
+    ("Raio do canto (mm)", 17, False, "Arredondamento dos cantos. 0 = canto reto (vivo)." + OPC, "3", "Não"),
+    ("Furo Ø (mm)", 12, False, "Diâmetro do furo. 0 = sem furo." + OPC, "6", "Não"),
+    ("Posição do furo", 19, False, "Escolha na lista: " + ", ".join(FUROS) + "." + OPC, "Canto sup. esq.", "Não"),
+    ("Furo X (mm)", 12, False, "Medida X do furo (veja o desenho da placa base no app)." + OPC, "8", "Não"),
+    ("Furo Y (mm)", 12, False, "Medida Y do furo (veja o desenho da placa base no app)." + OPC, "8", "Não"),
+    ("Tipo de texto", 14, False, "Vazado = corte passante; Gravado = marca a superfície; Traço = gravação em traço simples." + OPC,
+     "Vazado", "Não"),
 ]
 EXEMPLOS = [
-    [20, 80, 40, 3, 6, "Canto sup. esq.", 8, 8, "024", "082", "-1", "P-001", "Vazado"],
-    [10, 80, 40, 3, 6, "Canto sup. esq.", 8, 8, "024", "083", "-1", None, "Vazado"],
-    [5, 100, 50, 5, 8, "4 cantos", 10, 10, "AB", None, None, None, "Gravado"],
+    [20, "024082-1", "P-001"],
+    [10, "024083-1", None],
+    [5, "024084-1", None, 100, 50, 5, 8, "4 cantos", 10, 10, "Gravado"],
 ]
 AZUL, CINZA, BORDA = "0050C8", "F2F4F7", Side(style="thin", color="D0D5DD")
+OPCIONAL = "667085"
 N = 1000
 
 wb = Workbook()
@@ -40,7 +40,7 @@ ws.title = "Peças"
 for j, (cab, larg, txt, *_rest) in enumerate(COLS, start=1):
     c = ws.cell(row=1, column=j, value=cab)
     c.font = Font(bold=True, color="FFFFFF")
-    c.fill = PatternFill("solid", fgColor=AZUL)
+    c.fill = PatternFill("solid", fgColor=AZUL if j <= 3 else OPCIONAL)
     c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     c.border = Border(bottom=BORDA, right=BORDA)
     letra = c.column_letter
@@ -60,21 +60,21 @@ def faixa(col):
 
 dv = DataValidation(type="list", formula1='"' + ",".join(FUROS) + '"', allow_blank=True,
                     errorTitle="Posição do furo", error="Escolha uma posição da lista.")
-dv.add(faixa(6)); ws.add_data_validation(dv)
+dv.add(faixa(8)); ws.add_data_validation(dv)
 dv = DataValidation(type="list", formula1='"' + ",".join(TIPOS) + '"', allow_blank=True,
                     errorTitle="Tipo de texto", error="Escolha Vazado, Gravado ou Traço.")
-dv.add(faixa(13)); ws.add_data_validation(dv)
+dv.add(faixa(11)); ws.add_data_validation(dv)
 dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
                     errorTitle="Quantidade", error="Use um número inteiro (0, 1, 2…).")
 dv.add(faixa(1)); ws.add_data_validation(dv)
 dv = DataValidation(type="decimal", operator="greaterThan", formula1="0", allow_blank=True,
                     errorTitle="Medida", error="Use um número maior que zero, em mm.")
-for col in (2, 3):
+for col in (4, 5):
     dv.add(faixa(col))
 ws.add_data_validation(dv)
 dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
                     errorTitle="Medida", error="Use um número maior ou igual a zero, em mm.")
-for col in (4, 5, 7, 8):
+for col in (6, 7, 9, 10):
     dv.add(faixa(col))
 ws.add_data_validation(dv)
 
@@ -86,8 +86,11 @@ aj["A2"] = ("Preencha a aba “Peças”, uma linha por tipo de peça. Depois, n
 aj["A2"].alignment = Alignment(wrap_text=True, vertical="top")
 aj.merge_cells("A2:D2")
 aj.row_dimensions[2].height = 34
-aj["A3"] = "Texto na peça: Campo 1, Campo 2, Campo 3 e o Sequencial saem lado a lado, nessa ordem (ex.: 024 082 -1 P-001)."
+aj["A3"] = ("Texto na peça: Texto fixo + Sequencial, lado a lado (ex.: 024082-1 P-001, 024082-1 P-002…). "
+            "Colunas azuis são o básico; as cinzas são opcionais: vazias, usam a placa base definida no app.")
 aj.merge_cells("A3:D3")
+aj["A3"].alignment = Alignment(wrap_text=True, vertical="top")
+aj.row_dimensions[3].height = 34
 for j, cab in enumerate(["Coluna", "O que colocar", "Exemplo", "Obrigatório"], start=1):
     c = aj.cell(row=5, column=j, value=cab)
     c.font = Font(bold=True, color="FFFFFF")
